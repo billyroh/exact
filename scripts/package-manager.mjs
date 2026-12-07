@@ -1,4 +1,4 @@
-// Which package manager installs an app's dependencies, for `exact add`.
+// How `exact add` reads its arguments, and which package manager installs an app's dependencies.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -37,12 +37,15 @@ const DIRECTORY = /^(file:|\.{1,2}[\\/]|[\\/]|[A-Za-z]:[\\/])/;
 export const outsideSpecifier = spec => typeof spec === 'string'
   && (DIRECTORY.test(spec) || /^(@[a-z0-9][\w.-]*\/[a-z0-9][\w.-]*(@\S+)?|[a-z0-9][\w.-]*@\S+)$/.test(spec));
 
-/** `exact add` takes one module. A second would be read as the app: `@exact/camera` as a path, and a bare `camera`
- *  under EXACT_APP_DIR as that app, which dropped it unsaid. An argument that names an app stays the app. */
-export function oneModulePerCall(names, standard, root) {
-  const isApp = name => existsSync(resolve(name, 'app.contract')) || existsSync(resolve(root, 'apps', name, 'app.contract'));
-  const module = name => standard.includes(name.replace(/^@exact\//, '')) || outsideSpecifier(name);
-  if (names.length > 2 || names.slice(1).some(name => module(name) && !isApp(name))) throw new Error(`add: one module per call; run ${names.map(name => `bun exact.mjs add ${name}`).join(', then ')}`);
+/** `exact add` takes one module; an argument that names an app, where `resolveApp` looks, is the app. A directory
+ *  is a module only when it is a package, so a mistyped app path keeps `resolveApp`'s error. `args` keeps the flags. */
+export function oneModulePerCall(args, standard, root, command = 'bun exact.mjs add') {
+  const names = args.filter(a => !a.startsWith('--')), flags = args.filter(a => a.startsWith('--'));
+  const isApp = name => [resolve(name), resolve(root, 'apps', name), resolve(root, 'game/games', name)].some(dir => existsSync(resolve(dir, 'app.contract')));
+  const isModule = name => !isApp(name) && (standard.includes(name.replace(/^@exact\//, ''))
+    || (DIRECTORY.test(name) ? existsSync(resolve(name.replace(/^file:/, ''), 'package.json')) : outsideSpecifier(name)));
+  const modules = [names[0], ...names.slice(1).filter(isModule)], app = names.slice(1).filter(name => !isModule(name));
+  if (modules.length > 1 || app.length > 1) throw new Error(`add: one module per call; run ${modules.map(name => [command, name, ...app, ...flags].join(' ')).join(', then ')}`);
 }
 
 /** Adds the outside package `spec` to the app in `appDir`: a directory as `file:` with a path from the app (resolved
