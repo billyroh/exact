@@ -37,6 +37,14 @@ const DIRECTORY = /^(file:|\.{1,2}[\\/]|[\\/]|[A-Za-z]:[\\/])/;
 export const outsideSpecifier = spec => typeof spec === 'string'
   && (DIRECTORY.test(spec) || /^(@[a-z0-9][\w.-]*\/[a-z0-9][\w.-]*(@\S+)?|[a-z0-9][\w.-]*@\S+)$/.test(spec));
 
+/** `exact add` takes one module. A second would be read as the app: `@exact/camera` as a path, and a bare `camera`
+ *  under EXACT_APP_DIR as that app, which dropped it unsaid. An argument that names an app stays the app. */
+export function oneModulePerCall(names, standard, root) {
+  const isApp = name => existsSync(resolve(name, 'app.contract')) || existsSync(resolve(root, 'apps', name, 'app.contract'));
+  const module = name => standard.includes(name.replace(/^@exact\//, '')) || outsideSpecifier(name);
+  if (names.length > 2 || names.slice(1).some(name => module(name) && !isApp(name))) throw new Error(`add: one module per call; run ${names.map(name => `bun exact.mjs add ${name}`).join(', then ')}`);
+}
+
 /** Adds the outside package `spec` to the app in `appDir`: a directory as `file:` with a path from the app (resolved
  *  from the working directory), as a standard module is; a registry name as its package manager adds it. Returns what
  *  `exact add` says: the dependency, whether it is installed, and the GPU surfaces its exact.json declares. */

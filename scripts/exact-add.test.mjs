@@ -126,3 +126,17 @@ for (const selector of ['argument', 'EXACT_APP_DIR']) for (const restart of [fal
     assert.equal(realpathSync(resolve(moved, 'mobile', schema)), resolve(root, 'scripts/app.schema.json'));
   }), 30_000);
 }
+
+test('add takes one module per call and says so for a second', () => inDir(dir => {
+  const root = resolve(import.meta.dir, '..'), app = resolve(dir, 'shop');
+  const made = spawnSync(process.execPath, [resolve(root, 'scripts/exact.mjs'), 'new', app], { encoding: 'utf8' });
+  assert.equal(made.status, 0, made.stdout + made.stderr);
+  const before = readFileSync(resolve(app, 'package.json'), 'utf8');
+  // `@exact/camera` was read as an app's path and `camera` as the app itself, which dropped it unsaid.
+  for (const second of ['@exact/camera', 'camera']) {
+    const added = spawnSync(process.execPath, ['exact.mjs', 'add', 'geolocation', second, '--no-install'], { cwd: app, encoding: 'utf8', env: { ...process.env, EXACT: root } });
+    assert.notEqual(added.status, 0, added.stdout);
+    assert.match(added.stderr, new RegExp(`add: one module per call; run bun exact\\.mjs add geolocation, then bun exact\\.mjs add ${second.replace('/', '\\/')}`));
+  }
+  assert.equal(readFileSync(resolve(app, 'package.json'), 'utf8'), before, 'nothing was added');
+}));
