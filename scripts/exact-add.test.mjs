@@ -131,12 +131,27 @@ test('add takes one module per call; an argument naming an app is the app', asyn
   const { oneModulePerCall } = await import('./package-manager.mjs');
   inDir(dir => {
     const app = resolve(dir, 'shop'), pkg = resolve(dir, 'sky'), root = resolve(dir, 'checkout'), standard = ['camera', 'geolocation'];
-    mkdirSync(app); writeFileSync(resolve(app, 'app.contract'), '');
+    for (const at of [app, resolve(root, 'apps/caltrain'), resolve(root, 'game/games/chess'), resolve(root, 'apps/sky')]) {
+      mkdirSync(at, { recursive: true }); writeFileSync(resolve(at, 'app.contract'), '');
+    }
     mkdirSync(pkg); writeFileSync(resolve(pkg, 'package.json'), '{}');
-    const refusal = (args) => { try { oneModulePerCall(args, standard, root); return null; } catch (error) { return error.message; } };
-    for (const second of ['camera', '@exact/camera', pkg, '@scope/pkg']) assert.equal(refusal(['geolocation', second]), `add: one module per call; run bun exact.mjs add geolocation, then bun exact.mjs add ${second}`);
-    assert.equal(refusal(['geolocation', 'camera', app, '--no-install']), `add: one module per call; run bun exact.mjs add geolocation ${app} --no-install, then bun exact.mjs add camera ${app} --no-install`);
-    for (const args of [['geolocation'], ['geolocation', app], ['geolocation', 'caltrain'], ['geolocation', resolve(dir, 'shpo')], [pkg, app, '--no-install']]) assert.equal(refusal(args), null, args.join(' '));
+    const refusal = (args, inApp = true) => { try { oneModulePerCall(args, standard, root, inApp); return null; } catch (error) { return error.message; } };
+    const here = process.cwd();
+    process.chdir(dir);
+    try {
+      // A second module, standard or outside; `./sky` is the package here, not the app apps/sky.
+      for (const second of ['camera', '@exact/camera', pkg, './sky', '@scope/pkg']) assert.equal(refusal(['geolocation', second]), `add: one module per call; run bun exact.mjs add geolocation, then bun exact.mjs add ${second}`);
+      assert.equal(refusal(['geolocation', 'camera', app, '--no-install']), `add: one module per call; run bun exact.mjs add geolocation ${app} --no-install, then bun exact.mjs add camera ${app} --no-install`);
+      // Outside an app the commands name the app, or `<app>` when none was given.
+      assert.equal(refusal(['geolocation', 'camera', 'chess'], false), 'add: one module per call; run bun scripts/exact.mjs add geolocation chess, then bun scripts/exact.mjs add camera chess');
+      assert.equal(refusal(['geolocation', 'camera'], false), 'add: one module per call; run bun scripts/exact.mjs add geolocation <app>, then bun scripts/exact.mjs add camera <app>');
+      assert.equal(refusal(['caltrain', 'geolocation'], false), 'add: the module comes first; run bun scripts/exact.mjs add geolocation caltrain');
+      assert.equal(refusal(['geolocation', 'caltrain', 'forest'], false), 'add: caltrain and forest are not modules, and add takes at most one app');
+      // One module and one app: apps/, game/games/, a path from here (a mistyped one is resolveApp's to refuse), a bare
+      // name apps/ lacks, and a package directory with an app.
+      for (const args of [['geolocation'], ['geolocation', 'caltrain'], ['geolocation', 'chess'], ['geolocation', 'sky'], ['geolocation', app], ['geolocation', './shop'],
+        ['geolocation', 'forest'], ['geolocation', resolve(dir, 'shpo')], ['caltrain'], [pkg, app, '--no-install']]) assert.equal(refusal(args, false), null, args.join(' '));
+    } finally { process.chdir(here); }
   });
 });
 

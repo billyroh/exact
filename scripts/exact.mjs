@@ -896,7 +896,7 @@ export const standardModules = (root = ROOT) => readdirSync(resolve(root, 'packa
  *  this checkout, as an app consumes exact2 by path, so the module never differs from the SDK it compiles against. */
 export function add(args, say = console.log) {
   const [module, name] = args.filter(a => !a.startsWith('--')), short = String(module ?? '').replace(/^@exact\//, '');
-  const standard = standardModules(); oneModulePerCall(args, standard, ROOT, process.env.EXACT_APP_DIR ? 'bun exact.mjs add' : 'bun scripts/exact.mjs add');
+  const standard = standardModules(); oneModulePerCall(args, standard, ROOT, !!process.env.EXACT_APP_DIR);
   if (!standard.includes(short) && !outsideSpecifier(module)) throw new Error(`add: ${module ? `no standard module ${module}` : 'name a module'}; exact2's are ${standard.join(', ')} (bun exact.mjs add geolocation), and another package is a directory or a registry name with its scope or version (bun exact.mjs add ../maplibre-exact)`);
   if (!name && !process.env.EXACT_APP_DIR) throw new Error('add: name the app (bun scripts/exact.mjs add geolocation <app>), or run bun exact.mjs add in it');
   const app = resolveApp(name), at = resolve(app.dir, 'package.json'), manifest = readJsonFile(at);
